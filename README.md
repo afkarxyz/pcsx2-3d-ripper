@@ -1,27 +1,101 @@
-# PCSX2
+# PCSX2 3D Ripper
 
-![Windows Build Status](https://img.shields.io/github/actions/workflow/status/PCSX2/pcsx2/windows_build_matrix.yml?label=%F0%9F%96%A5%EF%B8%8F%20Windows%20Builds)
-![Linux Build Status](https://img.shields.io/github/actions/workflow/status/PCSX2/pcsx2/linux_build_matrix.yml?label=%F0%9F%90%A7%20Linux%20Builds)
-![MacOS Build Status](https://img.shields.io/github/actions/workflow/status/PCSX2/pcsx2/macos_build_matrix.yml?label=%F0%9F%8D%8E%20MacOS%20Builds)
-[![Codacy Badge](https://app.codacy.com/project/badge/Grade/1f7c0d75fec74d6daa6adb084e5b4f71)](https://app.codacy.com/gh/PCSX2/pcsx2/dashboard?utm_source=github.com&utm_medium=referral&utm_content=PCSX2/pcsx2&utm_campaign=Badge_Grade)
-[![Discord Server](https://img.shields.io/discord/309643527816609793?color=%235CA8FA&label=PCSX2%20Discord&logo=discord&logoColor=white)](https://discord.com/invite/TCz3t9k)
+An unofficial, experimental fork of **PCSX2 v2.8.2** that captures PS2 scenes
+as self-contained **glTF 2.0 (`.glb`)** or **Wavefront OBJ/MTL/PNG** 3D models.
 
-PCSX2 is a free and open-source PlayStation 2 (PS2) emulator. Its purpose is to emulate the PS2's hardware, using a combination of MIPS CPU [Interpreters](<https://en.wikipedia.org/wiki/Interpreter_(computing)>), [Recompilers](https://en.wikipedia.org/wiki/Dynamic_recompilation) and a [Virtual Machine](https://en.wikipedia.org/wiki/Virtual_machine) which manages hardware states and PS2 system memory. This allows you to play PS2 games on your PC, with many additional features and benefits.
+## Features
 
-## Project Details
+- **Single-file glTF 2.0 (`.glb`) export** (default, no external scripts needed):
+  - Embeds all PNG textures in-memory with per-draw `REPEAT` / `CLAMP_TO_EDGE`
+    samplers, `KHR_materials_unlit` materials, linear vertex colors + vertex alpha
+    (`COLOR_0`), automatic `OPAQUE`/`MASK`/`BLEND` modes, and a calibrated
+    **`CaptureCam`** perspective camera.
+  - Organizes draws into clean scene groups (`Scene_3D`, `Wide_Environment`,
+    `Backdrops_BG`, `Overlays_Flat`, `Offscreen_RT`, `Shadow_Volumes`) ready for
+    direct drag-and-drop import into Blender, Unity, Godot, or any glTF viewer.
+  - Classic **OBJ + MTL + PNG** and **GLB + OBJ** modes remain selectable.
+- **Automatic Hardware ↔ Software renderer switch**: pressing **Shift+F8** while
+  playing on Vulkan, Direct3D 11/12, or OpenGL temporarily switches to Software
+  for the 3D capture frame and automatically switches back when done.
+- **Accurate, proportional view-space reconstruction**:
+  - Perspective divide undone using per-vertex `Q` (`1/w`) and a calibrated depth
+    buffer fit for draws without `Q`.
+  - Dynamic display aspect ratio (`4:3`, `16:9`, `10:7`, widescreen patches) and
+    dominant 3D scissor viewport center, preserving proportions on `640×448`,
+    field-rendered `640×224`, and `512×448` games.
+  - Two-stage automatic horizontal FOV calibration: (1) orthogonal plane triples
+    (floors + perpendicular walls, texture-independent) and (2) rotation/pitch-invariant
+    3D square-texel Jacobian using actual exported texture dimensions.
+  - Skips hardware `ADC`/`XYZ3` non-kick strip-break vertices so disconnected
+    strips never produce stray connecting triangles.
+- **Clean geometry & scene defaults**:
+  - Automatic stencil shadow volume / non-color mask filtering (`_shadow`),
+    optional 10m median-depth scale normalization, optional horizon leveling
+    (rotates `CaptureCam` to match), and OSD summary feedback after every capture.
+  - Keeps capture open for up to 8 VSyncs for 30fps games and loading transitions.
 
-PCSX2 has been in development for more than 20 years. Past versions could only run a few public domain game demos, but newer versions can run most games at full speed, including popular titles such as Final Fantasy X and Devil May Cry 3. Visit the [PCSX2 compatibility list](https://pcsx2.net/compat/) to check the latest compatibility status of games (with more than 2500 titles tested).
+## Usage
 
-Installers and binaries for both stable and nightly builds are available from [our website](https://pcsx2.net/downloads/).
+1. Run PCSX2 and configure your BIOS and controller (any renderer works — Vulkan,
+   Direct3D 11/12, OpenGL, or Software).
+2. *(Optional)* Configure 3D capture options under **Settings > Graphics > Media
+   Capture > 3D Screenshot Capture Setup**.
+3. Start a game and display the scene you want to capture.
+4. Press **Shift+F8** while emulation is running, or select
+   **Tools > Save Single Frame GS Dump**.
+5. Find the `.glb` (or `.obj`/`.mtl`/`.png`) files under
+   `snaps/screenshots_3d/<game_title_serial>/` in the PCSX2 data directory.
 
-## System Requirements
+In Blender, simply use **File > Import > glTF 2.0 (`.glb`)** — textures, vertex
+colors, alpha blending, scene groups, and `CaptureCam` are imported automatically
+with zero manual shader setup. A standard `.gs.zst` dump is saved alongside the
+3D capture.
 
-PCSX2 supports Windows, Linux, and Mac platforms. Our [setup documentation page](https://pcsx2.net/docs/setup/requirements) contains additional details on software and hardware requirements.
+### Settings (`Settings > Graphics > Media Capture` or `PCSX2.ini [EmuCore/GS]`)
 
-Please note that a BIOS dump from a legitimately-owned PS2 console is required to use the emulator. For more information, visit [this page](https://pcsx2.net/docs/setup/bios/).
+- `Screenshot3DFormat` (default `0`): `0` = `GLB (glTF 2.0, Single File)`,
+  `1` = `OBJ + MTL + PNG`, `2` = `GLB + OBJ`.
+- `Screenshot3DFOV` (default `0` = Auto): horizontal field of view in degrees.
+  Leave at `0` for automatic geometric/texel calibration, or set a manual angle
+  for scenes with no architectural or textured cues.
+- `Screenshot3DNormalizeScale` (default `true`): scales exported scenes so the
+  median 3D depth is 10 meters.
+- `Screenshot3DLevelHorizon` (default `false`): rotates the scene and `CaptureCam`
+  so the detected ground plane lies flat on the horizontal plane.
+- `Screenshot3DExcludeShadow` (default `true`): omits stencil shadow volumes and
+  non-color mask draws (`_shadow`).
+- `Screenshot3DExcludeFlat` (default `false`): omits flat 2D HUD overlays (`_flat`).
+- `Screenshot3DDumpRaw` (default `false`): also write `<shot>.raw.csv` with raw GS
+  vertex data for calibration/debugging.
 
-## Contributing / Building
+## Limitations
 
-PCSX2 supports translation into other languages using [Crowdin](https://crowdin.com/project/pcsx2-emulator).
+Framebuffer post-processing effects (bloom, motion blur, heat haze, depth of
+field) and skeletal rigging are not present in GS vertex streams. Games whose
+depth buffer is not an affine function of `1/w` fall back to `1/w = z / z_max`
+for draws without `Q`, preserving depth order but not exact depth scale.
 
-See the [Contribution Guide](https://pcsx2.net/docs/contributing/) for more info on how to contribute.
+## Building
+
+Follow the [PCSX2 build guide](https://pcsx2.net/docs/advanced/building/) for
+platform prerequisites. On Windows x64, extract the prebuilt dependency bundle
+from [pcsx2-windows-dependencies](https://github.com/PCSX2/pcsx2-windows-dependencies/releases)
+to `deps/`, then from a Visual Studio 2022 x64 developer prompt:
+
+```powershell
+cmake -S . -B build -G Ninja `
+  -DCMAKE_BUILD_TYPE=Release `
+  -DCMAKE_PREFIX_PATH="$PWD/deps" `
+  -DQT_BUILD=ON `
+  -DDISABLE_ADVANCE_SIMD=ON
+cmake --build build --target pcsx2-qt --parallel
+```
+
+## Credits and license
+
+- [PCSX2](https://github.com/PCSX2/pcsx2): emulator and stable release base.
+- [scurest](https://github.com/scurest/pcsx2): original 3D screenshot feature.
+
+Base release: [v2.8.2](https://github.com/PCSX2/pcsx2/releases/tag/v2.8.2),
+commit `fd9d310ccbb6b8b62c976da8886a3c8fd3a10ff3`.
+This is not an official PCSX2 binary. See [COPYING.GPLv3](COPYING.GPLv3) for the license.

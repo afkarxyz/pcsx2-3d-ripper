@@ -75,6 +75,7 @@ int GSfreeze(FreezeAction mode, freezeData* data);
 std::string GSGetBaseSnapshotFilename();
 std::string GSGetBaseVideoFilename();
 void GSQueueSnapshot(const std::string& path, u32 gsdump_frames = 0);
+void GSScheduleRestoreHardwareRendererAfter3DScreenshot();
 void GSStopGSDump();
 bool GSBeginCapture(std::string filename);
 void GSEndCapture();

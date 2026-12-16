@@ -869,6 +869,13 @@ bool Pcsx2Config::GSOptions::OptionsAreEqual(const GSOptions& right) const
 		OpEqu(ShadeBoost_Saturation) &&
 		OpEqu(ShadeBoost_Gamma) &&
 		OpEqu(PNGCompressionLevel) &&
+		OpEqu(Screenshot3DFOV) &&
+		OpEqu(Screenshot3DFormat) &&
+		OpEqu(Screenshot3DNormalizeScale) &&
+		OpEqu(Screenshot3DLevelHorizon) &&
+		OpEqu(Screenshot3DExcludeShadow) &&
+		OpEqu(Screenshot3DExcludeFlat) &&
+		OpEqu(Screenshot3DDumpRaw) &&
 		OpEqu(SaveDrawStart) &&
 		OpEqu(SaveDrawCount) &&
 		OpEqu(SaveDrawBy) &&
@@ -1086,6 +1093,13 @@ void Pcsx2Config::GSOptions::LoadSave(SettingsWrapper& wrap)
 	SettingsWrapBitfield(ShadeBoost_Gamma);
 	SettingsWrapBitfield(ExclusiveFullscreenControl);
 	SettingsWrapBitfieldEx(PNGCompressionLevel, "png_compression_level");
+	SettingsWrapEntry(Screenshot3DFOV);
+	SettingsWrapEntry(Screenshot3DFormat);
+	SettingsWrapEntry(Screenshot3DNormalizeScale);
+	SettingsWrapEntry(Screenshot3DLevelHorizon);
+	SettingsWrapEntry(Screenshot3DExcludeShadow);
+	SettingsWrapEntry(Screenshot3DExcludeFlat);
+	SettingsWrapEntry(Screenshot3DDumpRaw);
 	SettingsWrapBitfieldEx(SaveDrawStart, "SaveDrawStart");
 	SettingsWrapBitfieldEx(SaveDrawCount, "SaveDrawCount");
 	SettingsWrapBitfieldEx(SaveDrawBy, "SaveDrawBy");

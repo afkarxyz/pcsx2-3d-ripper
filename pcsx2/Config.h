@@ -903,6 +903,21 @@ struct Pcsx2Config
 		u8 ShadeBoost_Gamma = DEFAULT_SHADEBOOST_GAMMA;
 		u8 PNGCompressionLevel = 1;
 
+		// Horizontal field of view (degrees) used when unprojecting 3D screenshots; 0 = automatic.
+		float Screenshot3DFOV = 0.0f;
+		// Output format for 3D screenshots: 0 = GLB (glTF 2.0), 1 = OBJ+MTL, 2 = GLB+OBJ.
+		int Screenshot3DFormat = 0;
+		// Normalize 3D screenshot scale so median scene depth is ~10 meters.
+		bool Screenshot3DNormalizeScale = true;
+		// Level the horizon using the detected floor normal (rotates camera to match).
+		bool Screenshot3DLevelHorizon = false;
+		// Exclude stencil shadow volumes and non-color mask draws from 3D screenshots.
+		bool Screenshot3DExcludeShadow = true;
+		// Exclude flat 2D HUD overlays from 3D screenshots.
+		bool Screenshot3DExcludeFlat = false;
+		// Also write the raw GS vertex data of a 3D screenshot as CSV (for calibration/debugging).
+		bool Screenshot3DDumpRaw = false;
+
 		u16 SWExtraThreads = 2;
 		u16 SWExtraThreadsHeight = 4;
 

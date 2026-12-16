@@ -427,6 +427,37 @@ MULTI_ISA_UNSHARED_END
 void GSRendererSW::Draw()
 {
 	const GSDrawingContext* context = m_context;
+	// Capture the original vertices before RewriteVerticesIfSTOverflow
+	// normalizes Q, together with the draw state the export needs.
+	if (m_3d_screenshot)
+	{
+		m_3d_triangles = GetGeometryFor3DScreenshot();
+		m_3d_draw_info = {};
+		m_3d_draw_info.texture_enabled = PRIM->TME;
+		if (!PRIM->TME)
+			m_3d_draw_info.color_mode = GS3DScreenshot::ColorMode::Vertex;
+		else if (context->TEX0.TFX == TFX_DECAL)
+			m_3d_draw_info.color_mode = GS3DScreenshot::ColorMode::Decal;
+		else
+			m_3d_draw_info.color_mode = GS3DScreenshot::ColorMode::Modulate;
+		m_3d_draw_info.frame_block = context->FRAME.Block();
+		m_3d_draw_info.scissor_x0 = context->scissor.in.x;
+		m_3d_draw_info.scissor_y0 = context->scissor.in.y;
+		m_3d_draw_info.scissor_x1 = context->scissor.in.z;
+		m_3d_draw_info.scissor_y1 = context->scissor.in.w;
+		m_3d_draw_info.shadow_mask =
+			((context->FRAME.FBMSK & 0x00FFFFFFu) == 0x00FFFFFFu) ||
+			(!PRIM->TME && PRIM->ABE && context->ALPHA.A == 2 && context->ALPHA.B == 1);
+		m_3d_draw_info.alpha_blend = PRIM->ABE != 0;
+		m_3d_draw_info.additive_blend =
+			PRIM->ABE && context->ALPHA.A == 0 && context->ALPHA.B == 2 && context->ALPHA.D == 1;
+		m_3d_draw_info.z_write_disabled = context->ZBUF.ZMSK != 0;
+		m_3d_draw_info.alpha_test =
+			context->TEST.ATE && context->TEST.ATST != ATST_ALWAYS && context->TEST.ATST != ATST_NEVER;
+		m_3d_draw_info.alpha_ref = static_cast<u8>(context->TEST.AREF);
+		m_3d_draw_info.clamp_u = context->CLAMP.WMS == CLAMP_CLAMP || context->CLAMP.WMS == CLAMP_REGION_CLAMP;
+		m_3d_draw_info.clamp_v = context->CLAMP.WMT == CLAMP_CLAMP || context->CLAMP.WMT == CLAMP_REGION_CLAMP;
+	}
 
 	switch (m_vt.m_primclass)
 	{
@@ -647,8 +678,9 @@ void GSRendererSW::Draw()
 void GSRendererSW::Queue(GSRingHeap::SharedPtr<GSRasterizerData>& item)
 {
 	SharedData* sd = (SharedData*)item.get();
+	const bool capture_triangles = m_3d_screenshot && sd->primclass == GS_TRIANGLE_CLASS && !m_3d_triangles.empty();
 
-	if (sd->m_syncpoint == SharedData::SyncSource)
+	if (sd->m_syncpoint == SharedData::SyncSource || capture_triangles)
 	{
 		Sync(4);
 	}
@@ -656,6 +688,45 @@ void GSRendererSW::Queue(GSRingHeap::SharedPtr<GSRasterizerData>& item)
 	// update previously invalidated parts
 
 	sd->UpdateSource();
+
+	if (capture_triangles)
+	{
+		m_3d_screenshot->BeginDraw(m_3d_draw_info);
+
+		// Load all exported texels after synchronizing previous draws, before
+		// this draw can change VRAM or invalidate the cache's source pages.
+		if (m_3d_draw_info.texture_enabled)
+		{
+			GSTextureCacheSW::Texture* texture = sd->m_tex[0].t;
+			if (!texture)
+				texture = m_tc->Lookup(m_context->TEX0, m_draw_env->TEXA);
+			bool exported = false;
+			if (texture)
+			{
+				const u32 width = 1u << texture->m_TEX0.TW;
+				const u32 height = 1u << texture->m_TEX0.TH;
+				const auto region = GS3DScreenshot::GetTextureRegionForCLAMP(m_context->CLAMP, width, height);
+				const bool write_png_files = GSConfig.Screenshot3DFormat != 0;
+				const bool need_png_bytes = GSConfig.Screenshot3DFormat != 1;
+				std::vector<u8> png_bytes;
+				bool has_alpha = false;
+				if (texture->Update(GSVector4i(region.u_min, region.v_min, region.u_max + 1, region.v_max + 1)) &&
+					texture->DumpFor3DScreenshot(m_3d_screenshot->m_dump_dir, region, write_png_files,
+						need_png_bytes ? &png_bytes : nullptr, &has_alpha))
+				{
+					m_3d_screenshot->SetTextureName(texture->m_dump_filename, std::move(png_bytes), has_alpha);
+					m_3d_screenshot->SetTextureRegion(region, width, height);
+					exported = true;
+				}
+			}
+			// Keep the geometry even when the texture could not be written.
+			if (!exported)
+				m_3d_screenshot->MarkTextureFailed();
+		}
+		for (const auto& triangle : m_3d_triangles)
+			m_3d_screenshot->AddTri(triangle);
+	}
+	m_3d_triangles.clear();
 
 	if (sd->m_syncpoint == SharedData::SyncTarget)
 	{

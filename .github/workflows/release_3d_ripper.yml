@@ -1,0 +1,134 @@
+name: 🚀 Release 3D Ripper (All Platforms)
+
+on:
+  push:
+    tags:
+      - 'v*-3d-ripper*'
+  workflow_dispatch:
+    inputs:
+      tag_name:
+        description: 'Release tag name (e.g. v2.8.2-3d-ripper)'
+        required: true
+        default: 'v2.8.2-3d-ripper'
+        type: string
+      prerelease:
+        description: 'Mark as pre-release?'
+        required: true
+        default: false
+        type: boolean
+      include_macos:
+        description: 'Include macOS build? (macOS runners can be heavily queued)'
+        required: true
+        default: true
+        type: boolean
+
+permissions:
+  contents: write
+
+jobs:
+  build_linux_appimage:
+    name: "Linux AppImage"
+    uses: ./.github/workflows/linux_build_qt.yml
+    with:
+      jobName: "AppImage Build"
+      artifactPrefixName: "PCSX2-linux-Qt-x64-appimage"
+      compiler: clang
+      cmakeflags: ""
+      buildAppImage: true
+      fetchTags: true
+      stableBuild: true
+    secrets: inherit
+
+  build_linux_flatpak:
+    name: "Linux Flatpak"
+    uses: ./.github/workflows/linux_build_flatpak.yml
+    with:
+      jobName: "Flatpak Build"
+      artifactPrefixName: "PCSX2-linux-Qt-x64-flatpak"
+      compiler: clang
+      cmakeflags: ""
+      publish: false
+      fetchTags: true
+      stableBuild: true
+    secrets: inherit
+
+  build_windows_qt:
+    name: "Windows x64"
+    uses: ./.github/workflows/windows_build_qt.yml
+    with:
+      jobName: "Windows Build"
+      artifactPrefixName: "PCSX2-windows-Qt-x64"
+      configuration: CMake
+      buildSystem: cmake
+      cmakeFlags: -DCMAKE_C_COMPILER=clang-cl -DCMAKE_CXX_COMPILER=clang-cl -DCMAKE_CXX_FLAGS=-D_ALLOW_COMPILER_AND_STL_VERSION_MISMATCH
+      fetchTags: true
+      stableBuild: true
+    secrets: inherit
+
+  build_macos_qt:
+    if: github.event_name != 'workflow_dispatch' || inputs.include_macos
+    name: "macOS"
+    uses: ./.github/workflows/macos_build.yml
+    with:
+      jobName: "MacOS Build"
+      artifactPrefixName: "PCSX2-macos-Qt"
+      fetchTags: true
+      stableBuild: true
+      sign_and_notarize: false
+    secrets: inherit
+
+  publish_release:
+    if: ${{ always() && !cancelled() && (needs.build_windows_qt.result == 'success' || needs.build_linux_appimage.result == 'success' || needs.build_linux_flatpak.result == 'success' || needs.build_macos_qt.result == 'success') }}
+    name: "Publish GitHub Release"
+    needs:
+      - build_linux_appimage
+      - build_linux_flatpak
+      - build_windows_qt
+      - build_macos_qt
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Determine tag name
+        id: tag
+        shell: bash
+        run: |
+          if [ "${{ github.event_name }}" = "push" ]; then
+            echo "name=${GITHUB_REF_NAME}" >> "$GITHUB_OUTPUT"
+          else
+            echo "name=${{ inputs.tag_name }}" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Download all build artifacts
+        uses: actions/download-artifact@v8
+        with:
+          path: ./ci-artifacts/
+
+      - name: Package Windows artifacts and rename all assets
+        env:
+          TAG_VAL: ${{ steps.tag.outputs.name }}
+          SCAN_DIR: ${{ github.workspace }}/ci-artifacts
+          OUT_DIR: ${{ github.workspace }}/ci-artifacts/out
+        run: |
+          cd ./ci-artifacts
+          for d in *windows*/; do
+            if [ -d "$d" ]; then
+              7z a "${d}asset.7z" "./${d}"*
+            fi
+          done
+          cd "${{ github.workspace }}"
+          mkdir -p "${OUT_DIR}"
+          python3 ./.github/workflows/scripts/releases/rename-release-assets.py
+          cd "${OUT_DIR}"
+          sha256sum * > SHA256SUMS.txt
+          ls -lh
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@b4309332981a82ec1c5618f44dd2e27cc8bfbfda
+        with:
+          tag_name: ${{ steps.tag.outputs.name }}
+          name: "PCSX2 ${{ steps.tag.outputs.name }}"
+          prerelease: ${{ github.event_name == 'workflow_dispatch' && inputs.prerelease || false }}
+          generate_release_notes: true
+          files: |
+            ci-artifacts/out/*

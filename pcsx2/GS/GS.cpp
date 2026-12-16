@@ -368,8 +368,11 @@ bool GSopen(const Pcsx2Config::GSOptions& config, GSRendererType renderer, u8* b
 	return true;
 }
 
+static bool s_3d_restore_hw_renderer = false;
+
 void GSclose()
 {
+	s_3d_restore_hw_renderer = false;
 	if (GSCapture::IsCapturing())
 		GSCapture::EndCapture();
 
@@ -481,8 +484,30 @@ int GSfreeze(FreezeAction mode, freezeData* data)
 
 void GSQueueSnapshot(const std::string& path, u32 gsdump_frames)
 {
+	if (!g_gs_renderer)
+		return;
+
+	if (gsdump_frames > 0 && GSIsHardwareRenderer())
+	{
+		// Temporarily switch to Software renderer for 3D capture, then
+		// automatically restore the Hardware renderer once capture finishes.
+		s_3d_restore_hw_renderer = true;
+		GSSetSoftwareRendering(true, GSConfig.InterlaceMode);
+	}
+
 	if (g_gs_renderer)
 		g_gs_renderer->QueueSnapshot(path, gsdump_frames);
+}
+
+void GSScheduleRestoreHardwareRendererAfter3DScreenshot()
+{
+	if (!s_3d_restore_hw_renderer)
+		return;
+	s_3d_restore_hw_renderer = false;
+	MTGS::RunOnGSThread([]() {
+		if (!GSIsHardwareRenderer())
+			GSSetSoftwareRendering(false, GSConfig.InterlaceMode);
+	});
 }
 
 void GSStopGSDump()

@@ -92,6 +92,12 @@ GraphicsSettingsWidget::GraphicsSettingsWidget(SettingsWindow* settings_dialog, 
 		sif, m_capture.screenshotSize, "EmuCore/GS", "ScreenshotSize", static_cast<int>(GSScreenshotSize::WindowResolution));
 	SettingWidgetBinder::BindWidgetToIntSetting(
 		sif, m_capture.screenshotFormat, "EmuCore/GS", "ScreenshotFormat", static_cast<int>(GSScreenshotFormat::PNG));
+	SettingWidgetBinder::BindWidgetToIntSetting(sif, m_capture.screenshot3DFormat, "EmuCore/GS", "Screenshot3DFormat", 0);
+	SettingWidgetBinder::BindWidgetToFloatSetting(sif, m_capture.screenshot3DFOV, "EmuCore/GS", "Screenshot3DFOV", 0.0f);
+	SettingWidgetBinder::BindWidgetToBoolSetting(sif, m_capture.screenshot3DNormalizeScale, "EmuCore/GS", "Screenshot3DNormalizeScale", true);
+	SettingWidgetBinder::BindWidgetToBoolSetting(sif, m_capture.screenshot3DLevelHorizon, "EmuCore/GS", "Screenshot3DLevelHorizon", false);
+	SettingWidgetBinder::BindWidgetToBoolSetting(sif, m_capture.screenshot3DExcludeShadow, "EmuCore/GS", "Screenshot3DExcludeShadow", true);
+	SettingWidgetBinder::BindWidgetToBoolSetting(sif, m_capture.screenshot3DExcludeFlat, "EmuCore/GS", "Screenshot3DExcludeFlat", false);
 	SettingWidgetBinder::BindWidgetToFloatSetting(sif, m_display.stretchY, "EmuCore/GS", "StretchY", 100.0f);
 	SettingWidgetBinder::BindWidgetToIntSetting(sif, m_display.cropLeft, "EmuCore/GS", "CropLeft", 0);
 	SettingWidgetBinder::BindWidgetToIntSetting(sif, m_display.cropTop, "EmuCore/GS", "CropTop", 0);
@@ -461,6 +467,18 @@ GraphicsSettingsWidget::GraphicsSettingsWidget(SettingsWindow* settings_dialog, 
 		dialog()->registerWidgetHelp(m_capture.screenshotQuality, tr("Screenshot Quality"), tr("90%"),
 			tr("Selects the quality at which screenshots will be compressed. Higher values preserve more detail for JPEG and WebP, and reduce file "
 			   "size for PNG."));
+		dialog()->registerWidgetHelp(m_capture.screenshot3DFormat, tr("3D Screenshot Format"), tr("GLB (glTF 2.0, Single File)"),
+			tr("Selects the output format for 3D scene captures (Shift+F8). GLB embeds all textures, vertex colors, alpha, and the calibrated camera in one file."));
+		dialog()->registerWidgetHelp(m_capture.screenshot3DFOV, tr("3D Screenshot Horizontal FOV"), tr("Auto"),
+			tr("Horizontal field of view in degrees used to unproject 3D scenes. Leave at Auto (0) for automatic geometric calibration."));
+		dialog()->registerWidgetHelp(m_capture.screenshot3DNormalizeScale, tr("Normalize Scale"), tr("Checked"),
+			tr("Scales exported 3D scenes so the median depth is 10 meters, avoiding extreme camera clip distances in 3D editors."));
+		dialog()->registerWidgetHelp(m_capture.screenshot3DLevelHorizon, tr("Level Horizon"), tr("Unchecked"),
+			tr("Rotates the scene (and camera) so the detected ground plane lies flat on the horizontal plane."));
+		dialog()->registerWidgetHelp(m_capture.screenshot3DExcludeShadow, tr("Exclude Shadow Volumes & Mask Draws"), tr("Checked"),
+			tr("Omits non-color stencil shadow volume and mask draws that otherwise appear as solid black shapes."));
+		dialog()->registerWidgetHelp(m_capture.screenshot3DExcludeFlat, tr("Exclude 2D Overlays (HUD)"), tr("Unchecked"),
+			tr("Omits flat 2D HUD and overlay draws from the exported 3D scene."));
 
 		dialog()->registerWidgetHelp(m_display.stretchY, tr("Vertical Stretch"), tr("100%"),
 			// Characters </> need to be converted into entities in order to be shown correctly.
